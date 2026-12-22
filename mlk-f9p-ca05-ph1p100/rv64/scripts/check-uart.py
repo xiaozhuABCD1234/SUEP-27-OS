@@ -12,10 +12,11 @@ import tty
 board = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--load", action="store_true", help="load the selected chapter into SRAM over JTAG")
-parser.add_argument("--chapter", choices=(1, 2), type=int, default=1)
+parser.add_argument("--chapter", choices=(1, 2, 3), type=int, default=1)
 args = parser.parse_args()
-out = board / ("build-rv64-ch2" if args.chapter == 2 else "build-rv64")
-checker = board.parent / "rcore" / ("ch2/check.py" if args.chapter == 2 else "check.py")
+out = board / ("build-rv64" if args.chapter == 1 else f"build-rv64-ch{args.chapter}")
+checker = board.parent / "rcore" / {1: "check.py", 2: "ch2/check.py"}.get(args.chapter, "labs/check.py")
+extra = ["--chapter", str(args.chapter)] if args.chapter >= 3 else []
 ports = list(Path("/dev/serial/by-id").glob("usb-Anlogic_*-if01-port0"))
 if len(ports) != 1:
     sys.exit(f"Expected one Anlogic UART, found {ports}")
@@ -55,4 +56,4 @@ sys.stdout.flush()
 out.mkdir(exist_ok=True)
 log = out / "uart.log"
 log.write_bytes(data)
-subprocess.run([sys.executable, checker, "--fpga", log], check=True)
+subprocess.run([sys.executable, checker, *extra, "--fpga", log], check=True)

@@ -1,0 +1,35 @@
+#![no_std]
+pub mod console;
+pub mod syscall;
+pub use syscall::sys_write as write;
+use syscall::{sys_exit, syscall};
+
+unsafe extern "Rust" {
+    fn main(arg: usize) -> i32;
+}
+
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".text.entry")]
+pub extern "C" fn _start(arg: usize) -> ! {
+    // The loader has already cleared the data and stack pages.
+    exit(unsafe { main(arg) })
+}
+
+pub fn exit(status: i32) -> ! {
+    sys_exit(status);
+    loop {
+        core::hint::spin_loop()
+    }
+}
+pub fn yield_now() -> isize {
+    syscall(124, [0; 3])
+}
+pub fn time_ms() -> usize {
+    syscall(169, [0; 3]) as usize
+}
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    println!("user panic");
+    exit(-1)
+}

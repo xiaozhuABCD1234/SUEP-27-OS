@@ -1,6 +1,7 @@
 # rCore 第一章 · RV64
 
 继续学习可进入 [第二章 · U 态、系统调用与批处理](ch2/README.md)。在仓库根目录运行 `make -C rcore/ch2 qemu`。本页命令仍构建第一章。
+第三章起请看[片上多任务实验](labs/README.md)。
 
 内核来自 [rCore-Tutorial-v3 ch1，85fe952](https://github.com/rcore-os/rCore-Tutorial-v3/tree/85fe952a04c4b671fef1beb2f470591ae7ea5123/os)。这里保留上游的 os/src、Cargo.toml 和 [GPL-3.0 许可](LICENSE)。新增的 build.rs 直接指定原链接脚本，Cargo.lock 固定依赖。Rust 版本为 1.92.0。QEMU 和 [PH1P100](../mlk-f9p-ca05-ph1p100/rv64/) 默认共用同一个 RV64IMAC 内核，入口均为 0x80200000。
 

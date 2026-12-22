@@ -1,0 +1,185 @@
+#![no_std]
+#![no_main]
+use core::arch::{asm, global_asm};
+#[macro_use]
+mod console;
+mod sbi;
+use sbi::{console_putchar, shutdown};
+
+global_asm!(include_str!("entry.asm"), include_str!("trap.S"));
+include!(concat!(env!("OUT_DIR"), "/apps.rs"));
+
+const COUNT: usize = 3;
+const ENTRY: usize = 0x8021_0000;
+const STACK: usize = 8192;
+const TOP: usize = 0x8022_0000;
+const TIMER: usize = (1 << 63) | 5;
+unsafe extern "C" {
+    fn __alltraps();
+    fn __restore(cx: *const Context) -> !;
+    static mut sbss: u8;
+    static mut ebss: u8;
+}
+
+#[repr(C)]
+#[derive(Copy, Clone)]
+struct Context {
+    x: [usize; 32],
+    status: usize,
+    pc: usize,
+}
+impl Context {
+    const EMPTY: Self = Self {
+        x: [0; 32],
+        status: 0,
+        pc: 0,
+    };
+    fn new(sp: usize, arg: usize) -> Self {
+        let mut cx = Self::EMPTY;
+        cx.pc = ENTRY;
+        cx.status = 1 << 5; // SPIE=1, SPP=U
+        cx.x[2] = sp;
+        cx.x[10] = arg;
+        cx
+    }
+}
+#[derive(Copy, Clone)]
+struct Task {
+    cx: Context,
+    ready: bool,
+    preemptions: usize,
+}
+struct Kernel {
+    tasks: [Task; COUNT],
+    current: usize,
+    ticks_per_ms: usize,
+    yields: usize,
+}
+static mut KERNEL: Kernel = Kernel {
+    tasks: [Task {
+        cx: Context::EMPTY,
+        ready: false,
+        preemptions: 0,
+    }; COUNT],
+    current: 0,
+    ticks_per_ms: 0,
+    yields: 0,
+};
+fn ticks() -> usize {
+    let t;
+    unsafe {
+        asm!("rdtime {}",out(reg)t);
+    }
+    t
+}
+impl Kernel {
+    fn timer(&self) {
+        let deadline = ticks() + self.ticks_per_ms;
+        assert_eq!(sbi_rt::set_timer(deadline as u64).error, 0);
+    }
+    fn start(&mut self, dtb: usize) -> ! {
+        self.ticks_per_ms = if dtb == 0 { 50_000 } else { 10_000 };
+        println!("[ch3] round robin 1 ms");
+        unsafe {
+            core::ptr::write_bytes(ENTRY as *mut u8, 0, TOP - ENTRY);
+            core::ptr::copy_nonoverlapping(APPS[0].1.as_ptr(), ENTRY as *mut u8, APPS[0].1.len());
+            asm!("fence.i");
+        }
+        for (i, t) in self.tasks.iter_mut().enumerate() {
+            t.cx = Context::new(TOP - i * STACK, i);
+            t.ready = true;
+        }
+        unsafe {
+            asm!("csrsi scounteren, 2","csrw stvec, {}", "csrs sie, {}",in(reg)__alltraps as *const (),in(reg)32usize);
+        }
+        self.timer();
+        unsafe { __restore(&self.tasks[0].cx) }
+    }
+    fn switch(&mut self, timer: bool) {
+        let old = self.current;
+        for step in 1..=COUNT {
+            let next = (old + step) % COUNT;
+            if self.tasks[next].ready {
+                if timer && next != old {
+                    self.tasks[old].preemptions += 1;
+                }
+                self.current = next;
+                return;
+            }
+        }
+        let [a, b, c] = self.tasks.map(|t| t.preemptions);
+        println!("[ch3] preemptions {} {} {} yields {}", a, b, c, self.yields);
+        assert!(a > 0 && b > 0 && c > 0 && self.yields == 3);
+        shutdown(false)
+    }
+    fn write(&self, fd: usize, ptr: usize, len: usize) -> isize {
+        let sp = TOP - self.current * STACK;
+        let valid = |lo, hi| ptr >= lo && ptr.checked_add(len).is_some_and(|end| end <= hi);
+        if fd != 1 || !(valid(ENTRY, ENTRY + 16384) || valid(sp - STACK, sp)) {
+            return -1;
+        }
+        for &b in unsafe { core::slice::from_raw_parts(ptr as *const u8, len) } {
+            console_putchar(b as usize);
+        }
+        len as isize
+    }
+    fn syscall(&mut self) {
+        let id = self.current;
+        let cx = &mut self.tasks[id].cx;
+        cx.pc += 4;
+        let [a, b, c] = [cx.x[10], cx.x[11], cx.x[12]];
+        let ret = match cx.x[17] {
+            64 => self.write(a, b, c),
+            93 => {
+                assert_eq!(a, 0);
+                self.tasks[id].ready = false;
+                self.switch(false);
+                return;
+            }
+            124 => {
+                self.yields += 1;
+                self.switch(false);
+                0
+            }
+            169 => (ticks() / self.ticks_per_ms) as isize,
+            _ => -1,
+        };
+        self.tasks[id].cx.x[10] = ret as usize;
+    }
+}
+#[unsafe(no_mangle)]
+extern "C" fn rust_main(_: usize, dtb: usize) -> ! {
+    unsafe {
+        let start = &raw mut sbss;
+        core::ptr::write_bytes(start, 0, (&raw mut ebss).addr() - start.addr());
+        (*(&raw mut KERNEL)).start(dtb)
+    }
+}
+
+// One hart. SIE stays clear throughout this handler. No kernel continuation
+// survives a switch, so all tasks can share one supervisor stack.
+#[unsafe(no_mangle)]
+extern "C" fn trap_handler(cx: &mut Context) -> *const Context {
+    let (cause, bad): (usize, usize);
+    unsafe {
+        asm!("csrr {}, scause","csrr {}, stval",out(reg)cause,out(reg)bad);
+    }
+    let k = unsafe { &mut *(&raw mut KERNEL) };
+    assert_eq!(cx.status & 0x100, 0);
+    k.tasks[k.current].cx = *cx;
+    match cause {
+        TIMER => {
+            k.timer();
+            k.switch(true);
+        }
+        8 => k.syscall(),
+        _ => panic!("trap {} pc={:#x} addr={:#x}", cause, cx.pc, bad),
+    }
+    &k.tasks[k.current].cx
+}
+
+#[panic_handler]
+fn panic(info: &core::panic::PanicInfo) -> ! {
+    println!("kernel panic {}", info);
+    shutdown(true)
+}

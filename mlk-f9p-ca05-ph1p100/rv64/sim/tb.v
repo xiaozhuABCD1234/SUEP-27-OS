@@ -35,7 +35,7 @@ module tb #(parameter UART_DIV = 8, parameter BOOTS = 1, parameter CHAPTER = 1);
             wait(led == 4'h5);
             wait(dut.remaining == 0);
             if (!saw_s) $fatal(1, "No S-mode execution");
-            if (CHAPTER == 2 && !saw_u) $fatal(1, "No U-mode execution");
+            if (CHAPTER >= 2 && !saw_u) $fatal(1, "No U-mode execution");
             $display("PASS: M -> S -> SBI shutdown");
             @(negedge clk);
             rst_n = 0;
@@ -43,7 +43,7 @@ module tb #(parameter UART_DIV = 8, parameter BOOTS = 1, parameter CHAPTER = 1);
         $finish;
     end
     initial begin
-        repeat (BOOTS * ((CHAPTER == 2 ? 30000000 : 600000) + 18000 * UART_DIV)) @(negedge clk);
+        repeat (BOOTS * ((CHAPTER >= 2 ? 30000000 : 600000) + 18000 * UART_DIV)) @(negedge clk);
         $fatal(1, "Timeout fetch=%h data=%h leds=%h", {dut.ia,3'b0}, {dut.da,3'b0}, led);
     end
 endmodule

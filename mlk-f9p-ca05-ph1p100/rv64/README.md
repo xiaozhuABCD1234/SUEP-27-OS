@@ -1,5 +1,6 @@
 # PH1P100 · RV64IMAC + rCore
 
+[第三章的定时器与抢占验证](../../rcore/labs/README.md)使用 CHAPTER=3。
 ## 第二章 · U 态、系统调用与批处理
 
 在本目录执行 `make CHAPTER=2 sim` 运行两轮 Verilator 仿真，执行 `make CHAPTER=2 load` 构建并下载到 SRAM。已有位流时用 `make CHAPTER=2 reload`。第二章使用独立的 ../build-rv64-ch2 目录，复用第一章的 CPU 和 128 KiB RAM。详见[第二章实验与串口日志说明](../../rcore/ch2/README.md)。

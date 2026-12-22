@@ -7,8 +7,12 @@ RCORE = ../../rcore
 else ifeq ($(CHAPTER),2)
 OUT = ../build-rv64-ch2
 RCORE = ../../rcore/ch2
+else ifneq ($(filter $(CHAPTER),3),)
+OUT = ../build-rv64-ch$(CHAPTER)
+RCORE = ../../rcore/labs
+CHECK_ARGS = --chapter $(CHAPTER)
 else
-$(error CHAPTER must be 1 or 2)
+$(error Unsupported CHAPTER=$(CHAPTER))
 endif
 TARGET = riscv64imac-unknown-none-elf
 KERNEL = $(RCORE)/os/target/$(TARGET)/release/os
@@ -37,7 +41,7 @@ sim: image $(OUT)/sim.vvp
 	cd $(OUT) && vvp sim.vvp > sim.log || { cat sim.log; exit 1; }
 	cat $(OUT)/sim.log
 	grep -q 'PASS: M -> S -> SBI shutdown' $(OUT)/sim.log
-	python3 $(RCORE)/check.py --fpga $(OUT)/sim.log
+	python3 $(RCORE)/check.py $(CHECK_ARGS) --fpga $(OUT)/sim.log
 else
 sim: sim-full
 endif
@@ -48,7 +52,7 @@ sim-full: image
 	cd $(OUT) && obj_dir/Vtb > reset.log || { cat reset.log; exit 1; }
 	cat $(OUT)/reset.log
 	test "$$(grep -c 'PASS: M -> S -> SBI shutdown' $(OUT)/reset.log)" = 2
-	python3 $(RCORE)/check.py --fpga --boots 2 $(OUT)/reset.log
+	python3 $(RCORE)/check.py $(CHECK_ARGS) --fpga --boots 2 $(OUT)/reset.log
 
 bit: sim
 	cp $(CPU) rtl/soc_top.v $(OUT)/

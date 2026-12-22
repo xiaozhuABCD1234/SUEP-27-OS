@@ -16,12 +16,13 @@ module soc_top #(parameter UART_DIV = 434) (
     wire [63:0] dw, iow;
     wire [7:0] iosel;
     reg iack, dack, ioack;
-    reg [63:0] ticks, ioq;
+    reg [63:0] ticks, ioq, mtimecmp;
+    reg mtip;
     wire [63:0] memq;
     VexiiRiscv cpu (
         .clk(clk), .reset(reset),
         .PrivilegedPlugin_logic_rdtime(ticks),
-        .PrivilegedPlugin_logic_harts_0_int_m_timer(1'b0),
+        .PrivilegedPlugin_logic_harts_0_int_m_timer(mtip),
         .PrivilegedPlugin_logic_harts_0_int_m_software(1'b0),
         .PrivilegedPlugin_logic_harts_0_int_m_external(1'b0),
         .PrivilegedPlugin_logic_harts_0_int_s_external(1'b0),
@@ -95,12 +96,17 @@ module soc_top #(parameter UART_DIV = 434) (
         endcase
         if (reset) begin
             ticks <= 0;
+            mtimecmp <= ~64'b0;
+            mtip <= 0;
             tx <= 10'h3ff;
             remaining <= 0;
             baud_count <= 0;
             O_led <= 4'hf;
         end else begin
             ticks <= ticks + 1'b1;
+            mtip <= ticks >= mtimecmp;
+            if (write_lo && &iosel && io_addr == 32'h10012008)
+                mtimecmp <= iow;
             if (write_lo && io_addr == 32'h10012000) O_led <= iow[3:0];
             if (remaining == 0) begin
                 if (write_lo && io_addr == 32'h10000000) begin

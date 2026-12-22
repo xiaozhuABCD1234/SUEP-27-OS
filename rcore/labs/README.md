@@ -1,0 +1,20 @@
+# PH1P100 上的 rCore 实验
+
+这里从[第二章](../ch2/README.md)的陷阱入口、SBI 和用户库出发，针对单核片上 RAM 实现后续实验。每章对应一个可独立构建的镜像。沿用 [GPL-3.0](../LICENSE) 许可。
+
+在仓库根目录执行以下命令。下载会覆盖易失配置，断电后失效，Flash 保持不变。板卡环境见 [RV64 构建说明](../../mlk-f9p-ca05-ph1p100/rv64/README.md)。
+
+~~~bash
+make -C rcore/labs CHAPTER=3 qemu
+make -C mlk-f9p-ca05-ph1p100/rv64 CHAPTER=3 sim
+make -C mlk-f9p-ca05-ph1p100/rv64 CHAPTER=3 load
+~~~
+
+load 会先跑 Verilator 两次启动，再综合、检查建立和保持裕量、下载并验收串口。复用位流可用 reload。日志在板卡目录的 build-rv64-ch3 下，reset.log 为仿真输出，uart.log 为实板输出。
+
+## 第三章 · 多任务和时间片调度
+
+- [板级定时器](../../mlk-f9p-ca05-ph1p100/rv64/rtl/soc_top.v) 每拍递增，0x10012008 接收 64 位比较值。[SBI](../../mlk-f9p-ca05-ph1p100/rv64/firmware/sbi.S) 将 MTIP 转成 STIP，下一次 TIME 调用清除 STIP 并重设截止时间。中断返回保留原 PC。
+- [调度器](os/src/main.rs) 使用 1 ms 时间片。PH1P100 的时钟为 50 MHz，QEMU virt 的 timebase 为 10 MHz。陷阱入口保存整数寄存器、sstatus 和 sepc，在内核关闭抢占期间轮转到下一个就绪任务，再从该任务的上下文返回用户态。单核共用 8 KiB 内核栈，系统调用无内核态续执行点。
+- 三个[用户任务](user/src/bin/schedule.rs)共享 0x80210000 处的裸程序，各占独立的 8 KiB 栈。每个先调用 yield，再只通过 rdtime 和整数运算忙等，最后核验算术和毫秒时钟。只有定时器确实切换到其他任务，抢占计数才会增加。[验收](check.py)要求三个计数都大于零，主动让权共三次，三个任务均成功。先后次序可以变化。
+- 此章未开启分页，限可信程序。实验参考 [rCore-Tutorial-v3 ch3](https://github.com/rcore-os/rCore-Tutorial-v3/tree/9ca4aedb66f626dcc72f835a5946742a82b61c7c)。

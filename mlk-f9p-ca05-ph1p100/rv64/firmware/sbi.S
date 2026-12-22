@@ -1,11 +1,11 @@
-# Single hart, rCore chapters 1 and 2. No device tree or timer service.
+# Single hart. a1 = 0 selects the PH1P100 timebase (no DTB).
 .equ UART, 0x10000000
 .equ LED,  0x10012000
 .section .text.init, "ax"
 .globl _start
 _start:
     csrw mie, zero
-#if CHAPTER == 2
+#if CHAPTER >= 2
     # Delegate illegal instruction, store access fault and U-mode ECALL.
     # S-mode ECALL (cause 9) must still reach the M-mode SBI handler.
     li t0, (1 << 2) | (1 << 7) | (1 << 8)
@@ -13,7 +13,14 @@ _start:
 #else
     csrw medeleg, zero
 #endif
+#if CHAPTER >= 3
+    li t0, 1 << 5
+    csrw mideleg, t0            # STIP
+    li t0, 2
+    csrw mcounteren, t0         # rdtime
+#else
     csrw mideleg, zero
+#endif
     csrw satp, zero
     la t0, trap
     csrw mtvec, t0
@@ -43,8 +50,16 @@ trap:
     sd t0, 0(sp)
     sd t1, 8(sp)
     csrr t0, mcause
+#if CHAPTER >= 3
+    li t1, 0x8000000000000007
+    beq t0, t1, timer_irq
+#endif
     li t1, 9                    # environment call from S-mode
     bne t0, t1, fail
+#if CHAPTER >= 3
+    li t0, 0x54494d45           # SBI TIME
+    beq a7, t0, set_timer
+#endif
     li t0, 1                    # legacy console_putchar
     beq a7, t0, putchar
     li t0, 0x53525354           # SRST, system_reset(Shutdown, NoReason)
@@ -56,16 +71,37 @@ trap:
     call puts
     li t1, 0x5
     j halt
+#if CHAPTER >= 3
+timer_irq:
+    li t0, 128
+    csrc mie, t0                # mask MTIP until the next deadline
+    li t0, 32
+    csrs mip, t0
+    j restore                   # interrupt, do not advance mepc
+set_timer:
+    bnez a6, fail
+    li t0, 0x10012008
+    sd a0, 0(t0)
+    fence iorw, iorw
+    li t0, 32
+    csrc mip, t0
+    li t0, 128
+    csrs mie, t0
+    li a1, 0
+    j ok
+#endif
 putchar:
     li t0, UART
 1:  lw t1, 4(t0)
     andi t1, t1, 1
     beqz t1, 1b
     sw a0, 0(t0)
+ok:
     li a0, 0
     csrr t0, mepc
     addi t0, t0, 4             # ECALL always occupies four bytes
     csrw mepc, t0
+restore:
     ld t0, 0(sp)
     ld t1, 8(sp)
     addi sp, sp, 16
