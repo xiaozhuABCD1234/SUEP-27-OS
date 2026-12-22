@@ -72,6 +72,7 @@ pub fn init() {
     }
 }
 
+#[cfg(not(filesystem))]
 pub fn load(id: usize, image: &[u8]) {
     assert!(image.len() <= 4 * PAGE);
     let dst = frame(id) as *mut u8;
@@ -124,6 +125,17 @@ pub fn duplicate(src: usize, dst: usize) {
             frame(dst) as *mut u8,
             USER_PAGES * PAGE,
         );
+        asm!("fence.i");
+    }
+}
+
+#[cfg(filesystem)]
+pub fn load_file(id: usize, disk: &crate::disk::Disk, inode: usize) {
+    let pages = unsafe { core::slice::from_raw_parts_mut(frame(id) as *mut u8, USER_PAGES * PAGE) };
+    pages.fill(0);
+    let n = disk.read(inode, 0, &mut pages[..4 * PAGE]);
+    assert_eq!(n, disk.size(inode));
+    unsafe {
         asm!("fence.i");
     }
 }

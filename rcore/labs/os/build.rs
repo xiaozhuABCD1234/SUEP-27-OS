@@ -8,6 +8,10 @@ fn main() -> std::io::Result<()> {
     }
     println!("cargo:rustc-check-cfg=cfg(paged)");
     println!("cargo:rustc-check-cfg=cfg(processes)");
+    println!("cargo:rustc-check-cfg=cfg(filesystem)");
+    if env::var("CHAPTER").unwrap().parse::<u8>().unwrap() >= 6 {
+        println!("cargo:rustc-cfg=filesystem");
+    }
     if env::var("CHAPTER").unwrap().parse::<u8>().unwrap() >= 5 {
         println!("cargo:rustc-cfg=processes");
     }

@@ -52,3 +52,17 @@ pub fn waitpid(pid: isize, status: &mut i32) -> isize {
         yield_now();
     }
 }
+
+pub const WRONLY: usize = 1;
+pub const RDWR: usize = 2;
+pub const CREATE: usize = 1 << 9;
+pub const TRUNC: usize = 1 << 10;
+pub fn open(name: &str, flags: usize) -> isize {
+    syscall(56, [name.as_ptr() as usize, name.len(), flags])
+}
+pub fn close(fd: usize) -> isize {
+    syscall(57, [fd, 0, 0])
+}
+pub fn read(fd: usize, buf: &mut [u8]) -> isize {
+    syscall(63, [fd, buf.as_mut_ptr() as usize, buf.len()])
+}

@@ -6,7 +6,7 @@ impl Kernel {
         self.last_pid = 1;
         self.tasks[0].pid = 1;
         self.tasks[0].state = State::Ready;
-        assert!(self.replace(b"init"));
+        assert!(self.replace(APPS[0].0.as_bytes()));
     }
 
     pub fn fork(&mut self) -> isize {
@@ -24,15 +24,30 @@ impl Kernel {
         child.pid = pid;
         child.cx.x[10] = 0;
         child.preemptions = 0;
+        #[cfg(filesystem)]
+        self.fs.inherit(&child);
         self.tasks[id] = child;
         pid as isize
     }
 
     fn replace(&mut self, name: &[u8]) -> bool {
-        let Some((_, image)) = APPS.iter().find(|(s, _)| s.as_bytes() == name) else {
-            return false;
-        };
-        vm::load(self.current, image);
+        #[cfg(not(filesystem))]
+        {
+            let Some((_, image)) = APPS.iter().find(|(s, _)| s.as_bytes() == name) else {
+                return false;
+            };
+            vm::load(self.current, image);
+        }
+        #[cfg(filesystem)]
+        {
+            let Some(inode) = self.fs.disk.lookup(name) else {
+                return false;
+            };
+            if inode == 0 || inode > APPS.len() {
+                return false;
+            }
+            vm::load_file(self.current, &self.fs.disk, inode);
+        }
         self.tasks[self.current].cx = Context::new(vm::TOP, 0);
         true
     }
@@ -53,6 +68,10 @@ impl Kernel {
     }
 
     pub fn exit(&mut self, status: i32) {
+        #[cfg(filesystem)]
+        for fd in 3..3 + crate::fs::FDS {
+            self.fs.close(&mut self.tasks[self.current], fd);
+        }
         let pid = self.tasks[self.current].pid;
         if pid == 1 {
             assert_eq!(status, 0);

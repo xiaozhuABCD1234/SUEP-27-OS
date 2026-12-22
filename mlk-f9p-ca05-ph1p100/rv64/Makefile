@@ -7,7 +7,7 @@ RCORE = ../../rcore
 else ifeq ($(CHAPTER),2)
 OUT = ../build-rv64-ch2
 RCORE = ../../rcore/ch2
-else ifneq ($(filter $(CHAPTER),3 4 5),)
+else ifneq ($(filter $(CHAPTER),3 4 5 6),)
 OUT = ../build-rv64-ch$(CHAPTER)
 RCORE = ../../rcore/labs
 CHECK_ARGS = --chapter $(CHAPTER)

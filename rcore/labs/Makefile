@@ -8,6 +8,8 @@ else ifeq ($(CHAPTER),4)
 export APPS = isolation
 else ifeq ($(CHAPTER),5)
 export APPS = init child
+else ifeq ($(CHAPTER),6)
+export APPS = fstest child
 else
 $(error Unsupported CHAPTER=$(CHAPTER))
 endif
@@ -24,3 +26,9 @@ qemu: kernel
 clean:
 	cd user && cargo clean
 	cd os && cargo clean
+
+.PHONY: disk-test
+disk-test:
+	mkdir -p os/target
+	rustc --edition 2024 --test os/src/disk.rs -o os/target/disk-test
+	os/target/disk-test

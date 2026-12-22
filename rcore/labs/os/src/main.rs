@@ -3,6 +3,10 @@
 use core::arch::{asm, global_asm};
 #[macro_use]
 mod console;
+#[cfg(filesystem)]
+mod disk;
+#[cfg(filesystem)]
+mod fs;
 mod sbi;
 use sbi::{console_putchar, shutdown};
 
@@ -65,6 +69,8 @@ enum State {
 }
 #[derive(Copy, Clone)]
 struct Task {
+    #[cfg(filesystem)]
+    fds: [usize; fs::FDS],
     cx: Context,
     state: State,
     #[cfg(processes)]
@@ -75,6 +81,8 @@ struct Task {
 }
 impl Task {
     const EMPTY: Self = Self {
+        #[cfg(filesystem)]
+        fds: [0; fs::FDS],
         cx: Context::EMPTY,
         state: State::Free,
         preemptions: 0,
@@ -85,6 +93,8 @@ impl Task {
     };
 }
 struct Kernel {
+    #[cfg(filesystem)]
+    fs: fs::Fs,
     #[cfg(processes)]
     last_pid: usize,
     tasks: [Task; COUNT],
@@ -93,6 +103,8 @@ struct Kernel {
     yields: usize,
 }
 static mut KERNEL: Kernel = Kernel {
+    #[cfg(filesystem)]
+    fs: fs::Fs::EMPTY,
     tasks: [Task::EMPTY; COUNT],
     #[cfg(processes)]
     last_pid: 0,
@@ -136,7 +148,13 @@ impl Kernel {
             vm::init();
             #[cfg(processes)]
             {
+                #[cfg(not(filesystem))]
                 println!("[ch5] processes");
+                #[cfg(filesystem)]
+                {
+                    println!("[ch6] easy-fs RAM disk");
+                    self.fs.init();
+                }
                 self.init_process();
             }
             #[cfg(not(processes))]
@@ -207,6 +225,14 @@ impl Kernel {
         cx.pc += 4;
         let [a, b, c] = [cx.x[10], cx.x[11], cx.x[12]];
         let ret = match cx.x[17] {
+            #[cfg(filesystem)]
+            56 => self.open(a, b, c),
+            #[cfg(filesystem)]
+            57 => self.fs.close(&mut self.tasks[id], a),
+            #[cfg(filesystem)]
+            63 => self.file_io(a, b, c, false),
+            #[cfg(filesystem)]
+            64 if a >= 3 => self.file_io(a, b, c, true),
             64 => self.write(a, b, c),
             93 => {
                 #[cfg(processes)]

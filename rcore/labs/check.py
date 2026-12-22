@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--chapter", type=int, required=True, choices=[3, 4, 5])
+parser.add_argument("--chapter", type=int, required=True, choices=[3, 4, 5, 6])
 parser.add_argument("--boots", type=int, default=1)
 parser.add_argument("--fpga", action="store_true")
 parser.add_argument("log", type=Path)
@@ -12,7 +12,7 @@ args = parser.parse_args()
 text = args.log.read_text().replace("\r", "")
 if any(s in text for s in ("panic", "[sbi] FAIL", "Timeout")):
     raise SystemExit("Boot failed")
-header = {3: "[ch3] round robin 1 ms", 4: "[ch4] Sv39", 5: "[ch5] processes"}[args.chapter] + "\n"
+header = {3: "[ch3] round robin 1 ms", 4: "[ch4] Sv39", 5: "[ch5] processes", 6: "[ch6] easy-fs RAM disk"}[args.chapter] + "\n"
 banner = "[sbi] RV64 -> S\n" if args.fpga else header
 logs = text.split(banner)[1:]
 if len(logs) != args.boots:
@@ -25,6 +25,14 @@ for log in logs:
             raise SystemExit("Wrong chapter header")
         log = log.split("[sbi] shutdown OK\n")[0][len(header):]
     lines = log.strip().splitlines()
+    if args.chapter == 6:
+        if lines != [
+            "reopen 1301 bytes, EOF, permissions OK", "child exec OK",
+            "shared offset and disk exec OK", "truncate and root directory OK",
+            "[kernel] init exited 0",
+        ]:
+            raise SystemExit(f"Filesystem tests failed: {lines}")
+        continue
     if args.chapter == 5:
         if lines != [
             "child exec OK", "fork isolation, exec, wait 42 OK",
