@@ -1,0 +1,8 @@
+set_pin_assignment	{ I_rstn }		{ LOCATION = R14; IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }
+set_pin_assignment	{ I_sysclk }	{ LOCATION = H4 ; IOSTANDARD = SSTL135;  PULLTYPE = PULLUP; }
+set_pin_assignment	{ O_led[0] }	{ LOCATION = E21; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment	{ O_led[1] }	{ LOCATION = D21; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment	{ O_led[2] }	{ LOCATION = E22; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment	{ O_led[3] }	{ LOCATION = D22; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment { O_uart_tx } { LOCATION = R17; IOSTANDARD = LVCMOS33; PULLTYPE = NONE; }
+set_pin_assignment { I_uart_rx } { LOCATION = P16; IOSTANDARD = LVCMOS33; PULLTYPE = PULLUP; }

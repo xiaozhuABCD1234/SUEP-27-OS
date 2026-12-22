@@ -1,0 +1,68 @@
+CROSS ?= riscv64-unknown-elf-
+export PATH := $(HOME)/.local/opt/rv32-tools/usr/bin:$(PATH)
+CHAPTER ?= 1
+ifeq ($(CHAPTER),1)
+OUT = ../build-rv64
+RCORE = ../../rcore
+else ifeq ($(CHAPTER),2)
+OUT = ../build-rv64-ch2
+RCORE = ../../rcore/ch2
+else
+$(error CHAPTER must be 1 or 2)
+endif
+TARGET = riscv64imac-unknown-none-elf
+KERNEL = $(RCORE)/os/target/$(TARGET)/release/os
+CPU = rtl/cpu/VexiiRiscv.v
+VROOT ?= $(HOME)/.local/opt/rv64-tools/usr
+ifneq ($(wildcard $(VROOT)/bin/verilator_bin),)
+VERILATOR ?= env VERILATOR_ROOT="$(VROOT)/share/verilator" $(VROOT)/bin/verilator_bin
+else
+VERILATOR ?= verilator
+endif
+
+.PHONY: image sim sim-full bit load reload check-uart clean
+image: $(OUT)/sbi.elf
+	$(MAKE) -C $(RCORE) kernel TARGET=$(TARGET)
+	python3 scripts/image.py $(CROSS) $(KERNEL) $(OUT)
+
+$(OUT):
+	mkdir -p $@
+$(OUT)/sbi.elf: firmware/sbi.S firmware/sbi.ld Makefile | $(OUT)
+	$(CROSS)gcc -DCHAPTER=$(CHAPTER) -march=rv64imac_zicsr -mabi=lp64 -nostdlib -mno-relax -T firmware/sbi.ld $< -o $@
+	$(CROSS)objdump -d $@ > $(OUT)/sbi.asm
+$(OUT)/sim.vvp: $(CPU) rtl/soc_top.v sim/tb.v | $(OUT)
+	iverilog -g2012 -s tb -o $@ $^
+ifeq ($(CHAPTER),1)
+sim: image $(OUT)/sim.vvp
+	cd $(OUT) && vvp sim.vvp > sim.log || { cat sim.log; exit 1; }
+	cat $(OUT)/sim.log
+	grep -q 'PASS: M -> S -> SBI shutdown' $(OUT)/sim.log
+	python3 $(RCORE)/check.py --fpga $(OUT)/sim.log
+else
+sim: sim-full
+endif
+
+sim-full: image
+	$(VERILATOR) --binary --timing --top-module tb -GUART_DIV=434 -GBOOTS=2 -GCHAPTER=$(CHAPTER) -j 6 \
+		-Wno-fatal --Mdir $(OUT)/obj_dir $(CPU) rtl/soc_top.v sim/tb.v > $(OUT)/verilator.log 2>&1
+	cd $(OUT) && obj_dir/Vtb > reset.log || { cat reset.log; exit 1; }
+	cat $(OUT)/reset.log
+	test "$$(grep -c 'PASS: M -> S -> SBI shutdown' $(OUT)/reset.log)" = 2
+	python3 $(RCORE)/check.py --fpga --boots 2 $(OUT)/reset.log
+
+bit: sim
+	cp $(CPU) rtl/soc_top.v $(OUT)/
+	sed 's/VexRiscv.v/VexiiRiscv.v/' ../scripts/soc.al.in > $(OUT)/soc.al
+	$(RM) $(OUT)/soc.bit $(OUT)/timing.rpt
+	cd $(OUT) && td -b ../scripts/build.tcl > synth.log 2>&1
+	! grep -E "ERROR:|CRITICAL-WARNING:" $(OUT)/synth.log
+	grep -E '^[[:space:]]*SWNS: [0-9]+[.][0-9]+ns' $(OUT)/timing.rpt
+	grep -E '^[[:space:]]*HWNS: [0-9]+[.][0-9]+ns' $(OUT)/timing.rpt
+	test -s $(OUT)/soc.bit
+load: bit
+reload load:
+	python3 scripts/check-uart.py --chapter $(CHAPTER) --load
+check-uart:
+	python3 scripts/check-uart.py --chapter $(CHAPTER)
+clean:
+	$(RM) -r $(OUT)
