@@ -1,0 +1,51 @@
+--- VexiiRiscv.v
++++ VexiiRiscv.v
+@@ -893,6 +893,10 @@
+   wire       [0:0]    _zz_LsuPlugin_logic_onPma_cached_rsp_io_1;
+   wire       [0:0]    _zz_LsuPlugin_pmaBuilder_io_onTransfers_0_addressHit;
+   wire       [0:0]    _zz_LsuPlugin_pmaBuilder_io_loadExecute_fault;
++  wire       [31:0]   _zz_LsuPlugin_logic_onPma_io_rsp_fault;
++  wire       [31:0]   _zz_LsuPlugin_logic_onPma_io_rsp_fault_1;
++  wire       [31:0]   _zz_LsuPlugin_logic_onPma_io_rsp_fault_2;
++  wire       [31:0]   _zz_LsuPlugin_logic_onPma_io_rsp_fault_3;
+   wire       [0:0]    _zz_LsuPlugin_logic_onPma_io_rsp_io_1;
+   wire       [0:0]    _zz_decode_ctrls_1_down_RS1_ENABLE_0;
+   wire       [31:0]   _zz_decode_ctrls_1_down_RS1_ENABLE_0_1;
+@@ -6771,6 +6775,10 @@
+   assign _zz_when_Global_l45_2_79 = _zz_when_Global_l45_3[0];
+   assign _zz_when_Global_l45_2_80 = _zz_when_Global_l45_2[39];
+   assign _zz_execute_ctrl4_down_LsuL1_ABORD_lane0 = ((! execute_ctrl4_up_LANE_SEL_lane0) || execute_lane0_ctrls_4_upIsCancel);
++  assign _zz_LsuPlugin_logic_onPma_io_rsp_fault = 32'hfffc0000;
++  assign _zz_LsuPlugin_logic_onPma_io_rsp_fault_1 = 32'hfffe0000;
++  assign _zz_LsuPlugin_logic_onPma_io_rsp_fault_2 = 32'hfffe0000;
++  assign _zz_LsuPlugin_logic_onPma_io_rsp_fault_3 = 32'hfffff000;
+   assign _zz_decode_ctrls_1_down_RS1_ENABLE_0_1 = 32'h00000044;
+   assign _zz_decode_ctrls_1_down_RS1_ENABLE_0_2 = 32'h00000018;
+   assign _zz_decode_ctrls_1_down_RS1_ENABLE_0_3 = (decode_ctrls_1_down_Decode_INSTRUCTION_0 & 32'h00006004);
+@@ -10375,7 +10383,7 @@
+   assign FetchL1Plugin_pmaBuilder_onTransfers_0_argsHit = (|1'b1);
+   assign FetchL1Plugin_pmaBuilder_onTransfers_0_hit = (FetchL1Plugin_pmaBuilder_onTransfers_0_argsHit && FetchL1Plugin_pmaBuilder_onTransfers_0_addressHit);
+   assign FetchL1Plugin_pmaBuilder_executeFault = 1'b0;
+-  assign FetchL1Plugin_logic_ctrl_pmaPort_rsp_fault = ((! ((|{((FetchL1Plugin_pmaBuilder_addressBits & 32'hfffe0000) == 32'h80200000),((FetchL1Plugin_pmaBuilder_addressBits & 32'hfffff000) == 32'h80000000)}) && (|FetchL1Plugin_pmaBuilder_onTransfers_0_hit))) || FetchL1Plugin_pmaBuilder_executeFault);
++  assign FetchL1Plugin_logic_ctrl_pmaPort_rsp_fault = ((! ((|{((FetchL1Plugin_pmaBuilder_addressBits & 32'hfffc0000) == 32'h80200000),((FetchL1Plugin_pmaBuilder_addressBits & 32'hfffe0000) == 32'h80240000),((FetchL1Plugin_pmaBuilder_addressBits & 32'hfffff000) == 32'h80000000)}) && (|FetchL1Plugin_pmaBuilder_onTransfers_0_hit))) || FetchL1Plugin_pmaBuilder_executeFault);
+   assign FetchL1Plugin_logic_ctrl_pmaPort_rsp_io = (! _zz_FetchL1Plugin_logic_ctrl_pmaPort_rsp_io_1[0]);
+   assign FetchL1Plugin_logic_bus_toWishbone_pending = (FetchL1Plugin_logic_bus_toWishbone_counter != 3'b000);
+   assign FetchL1Plugin_logic_bus_toWishbone_lastCycle = (&FetchL1Plugin_logic_bus_toWishbone_counter);
+@@ -11802,7 +11810,7 @@
+   assign LsuPlugin_pmaBuilder_l1_onTransfers_0_hit = (LsuPlugin_pmaBuilder_l1_onTransfers_0_argsHit && LsuPlugin_pmaBuilder_l1_onTransfers_0_addressHit);
+   assign LsuPlugin_pmaBuilder_l1_loadExecute_needCheck = (LsuPlugin_logic_onPma_cached_cmd_op == 2'b10);
+   assign LsuPlugin_pmaBuilder_l1_loadExecute_fault = ((! _zz_LsuPlugin_pmaBuilder_l1_loadExecute_fault[0]) && LsuPlugin_pmaBuilder_l1_loadExecute_needCheck);
+-  assign LsuPlugin_logic_onPma_cached_rsp_fault = ((! ((|{((LsuPlugin_pmaBuilder_l1_addressBits & 32'hfffe0000) == 32'h80200000),((LsuPlugin_pmaBuilder_l1_addressBits & 32'hfffff000) == 32'h80000000)}) && (|LsuPlugin_pmaBuilder_l1_onTransfers_0_hit))) || LsuPlugin_pmaBuilder_l1_loadExecute_fault);
++  assign LsuPlugin_logic_onPma_cached_rsp_fault = ((! ((|{((LsuPlugin_pmaBuilder_l1_addressBits & 32'hfffc0000) == 32'h80200000),((LsuPlugin_pmaBuilder_l1_addressBits & 32'hfffe0000) == 32'h80240000),((LsuPlugin_pmaBuilder_l1_addressBits & 32'hfffff000) == 32'h80000000)}) && (|LsuPlugin_pmaBuilder_l1_onTransfers_0_hit))) || LsuPlugin_pmaBuilder_l1_loadExecute_fault);
+   assign LsuPlugin_logic_onPma_cached_rsp_io = (! _zz_LsuPlugin_logic_onPma_cached_rsp_io_1[0]);
+   assign LsuPlugin_pmaBuilder_io_addressBits = LsuPlugin_logic_onPma_io_cmd_address;
+   assign LsuPlugin_pmaBuilder_io_argsBits = {LsuPlugin_logic_onPma_io_cmd_size,LsuPlugin_logic_onPma_io_cmd_op};
+@@ -11812,7 +11820,7 @@
+   assign LsuPlugin_pmaBuilder_io_loadExecute_needCheck = (LsuPlugin_logic_onPma_io_cmd_op == 2'b10);
+   assign _zz_LsuPlugin_logic_onPma_io_rsp_io = ((LsuPlugin_pmaBuilder_io_addressBits & 32'h10000000) == 32'h0);
+   assign LsuPlugin_pmaBuilder_io_loadExecute_fault = ((! _zz_LsuPlugin_pmaBuilder_io_loadExecute_fault[0]) && LsuPlugin_pmaBuilder_io_loadExecute_needCheck);
+-  assign LsuPlugin_logic_onPma_io_rsp_fault = ((! ((|{((LsuPlugin_pmaBuilder_io_addressBits & 32'hfffe0000) == 32'h80200000),((LsuPlugin_pmaBuilder_io_addressBits & 32'hfffe0000) == 32'h10000000),((LsuPlugin_pmaBuilder_io_addressBits & 32'hfffff000) == 32'h80000000)}) && (|LsuPlugin_pmaBuilder_io_onTransfers_0_hit))) || LsuPlugin_pmaBuilder_io_loadExecute_fault);
++  assign LsuPlugin_logic_onPma_io_rsp_fault = ((! ((|{((LsuPlugin_pmaBuilder_io_addressBits & _zz_LsuPlugin_logic_onPma_io_rsp_fault) == 32'h80200000),((LsuPlugin_pmaBuilder_io_addressBits & _zz_LsuPlugin_logic_onPma_io_rsp_fault_1) == 32'h80240000),((LsuPlugin_pmaBuilder_io_addressBits & _zz_LsuPlugin_logic_onPma_io_rsp_fault_2) == 32'h10000000),((LsuPlugin_pmaBuilder_io_addressBits & _zz_LsuPlugin_logic_onPma_io_rsp_fault_3) == 32'h80000000)}) && (|LsuPlugin_pmaBuilder_io_onTransfers_0_hit))) || LsuPlugin_pmaBuilder_io_loadExecute_fault);
+   assign LsuPlugin_logic_onPma_io_rsp_io = (! _zz_LsuPlugin_logic_onPma_io_rsp_io_1[0]);
+   assign execute_ctrl2_COMPLETED_lane0_bypass = (execute_ctrl2_up_COMPLETED_lane0 || execute_ctrl2_down_COMPLETION_AT_2_lane0);
+   assign execute_ctrl3_COMPLETED_lane0_bypass = (execute_ctrl3_up_COMPLETED_lane0 || execute_ctrl3_down_COMPLETION_AT_3_lane0);

@@ -6,6 +6,11 @@ fn main() -> std::io::Result<()> {
     for v in ["CROSS", "APPS", "CHAPTER"] {
         println!("cargo:rerun-if-env-changed={v}");
     }
+    println!("cargo:rustc-check-cfg=cfg(paged)");
+    if env::var("CHAPTER").unwrap() != "3" {
+        println!("cargo:rustc-cfg=paged");
+        println!("cargo:rustc-link-arg=--defsym=PAGED=1");
+    }
     let prefix = env::var("CROSS").unwrap();
     let target = PathBuf::from("../user/target")
         .join(env::var("TARGET").unwrap())

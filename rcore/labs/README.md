@@ -18,3 +18,18 @@ load 会先跑 Verilator 两次启动，再综合、检查建立和保持裕量�
 - [调度器](os/src/main.rs) 使用 1 ms 时间片。PH1P100 的时钟为 50 MHz，QEMU virt 的 timebase 为 10 MHz。陷阱入口保存整数寄存器、sstatus 和 sepc，在内核关闭抢占期间轮转到下一个就绪任务，再从该任务的上下文返回用户态。单核共用 8 KiB 内核栈，系统调用无内核态续执行点。
 - 三个[用户任务](user/src/bin/schedule.rs)共享 0x80210000 处的裸程序，各占独立的 8 KiB 栈。每个先调用 yield，再只通过 rdtime 和整数运算忙等，最后核验算术和毫秒时钟。只有定时器确实切换到其他任务，抢占计数才会增加。[验收](check.py)要求三个计数都大于零，主动让权共三次，三个任务均成功。先后次序可以变化。
 - 此章未开启分页，限可信程序。实验参考 [rCore-Tutorial-v3 ch3](https://github.com/rcore-os/rCore-Tutorial-v3/tree/9ca4aedb66f626dcc72f835a5946742a82b61c7c)。
+
+## 第四章 · Sv39 虚拟内存
+
+上面的三个命令换用 CHAPTER=4。构建另需 GNU patch。参考 [rCore-Tutorial-v3 ch4](https://github.com/rcore-os/rCore-Tutorial-v3/tree/f384222b9b5bf33c4eb6b1a87ad5a7a2b8122c79)。
+
+[页表实现](os/src/vm.rs)给四个任务各分三页页表和六个私有页帧。每次换地址空间都写 satp 并执行 sfence.vma。内核恒等映射 384 KiB，代码 RX、常量 R、数据 RW，所有内核映射均清除 U 位。0x80230000 起的物理区域保留给页表与用户帧。当前使用固定分区，无按需调页或交换。
+
+| 用户虚拟地址（左闭右开） | 权限和用途 |
+| --- | --- |
+| 0x400000–0x403000 | RX，入口、代码和常量 |
+| 0x403000–0x404000 | RW，数据与 BSS |
+| 0x404000–0x405000 | 未映射的栈保护页 |
+| 0x405000–0x407000 | RW，用户栈 |
+
+[隔离测试](user/src/bin/isolation.rs)的四个实例把不同的值写入 0x403000，让权后验证各自的值。系统调用按页检查缓冲区，拒绝内核地址、跨保护页和溢出范围。随后 B 写代码，C 读内核，D 跳到栈。验收逐一核对实际 scause（15、13、12）与 stval，任务 A 必须正常退出。

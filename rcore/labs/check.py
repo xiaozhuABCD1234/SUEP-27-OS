@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--chapter", type=int, required=True, choices=[3])
+parser.add_argument("--chapter", type=int, required=True, choices=[3, 4])
 parser.add_argument("--boots", type=int, default=1)
 parser.add_argument("--fpga", action="store_true")
 parser.add_argument("log", type=Path)
@@ -12,7 +12,8 @@ args = parser.parse_args()
 text = args.log.read_text().replace("\r", "")
 if any(s in text for s in ("panic", "[sbi] FAIL", "Timeout")):
     raise SystemExit("Boot failed")
-banner = "[sbi] RV64 -> S\n" if args.fpga else "[ch3] round robin 1 ms\n"
+header = {3: "[ch3] round robin 1 ms", 4: "[ch4] Sv39"}[args.chapter] + "\n"
+banner = "[sbi] RV64 -> S\n" if args.fpga else header
 logs = text.split(banner)[1:]
 if len(logs) != args.boots:
     raise SystemExit(f"Expected {args.boots} boots, saw {len(logs)}")
@@ -20,8 +21,19 @@ for log in logs:
     if args.fpga:
         if log.count("[sbi] shutdown OK\n") != 1:
             raise SystemExit("Missing successful shutdown")
-        log = log.split("[sbi] shutdown OK\n")[0].removeprefix("[ch3] round robin 1 ms\n")
+        if not log.startswith(header):
+            raise SystemExit("Wrong chapter header")
+        log = log.split("[sbi] shutdown OK\n")[0][len(header):]
     lines = log.strip().splitlines()
+    if args.chapter == 4:
+        expected = [f"private {name} OK" for name in "ABCD"] + [
+            "fault task=1 cause=15 va=0x400000",
+            "fault task=2 cause=13 va=0x80200000",
+            "fault task=3 cause=12 va=0x405000",
+        ]
+        if sorted(lines[:-1]) != sorted(expected) or lines[-1:] != ["[ch4] all tasks retired"]:
+            raise SystemExit(f"Isolation checks failed: {lines}")
+        continue
     if sorted(lines[:-1]) != [f"worker {name} OK" for name in "ABC"]:
         raise SystemExit(f"Unexpected worker output: {lines}")
     if not re.fullmatch(r"\[ch3\] preemptions( [1-9]\d*){3} yields 3", lines[-1]):

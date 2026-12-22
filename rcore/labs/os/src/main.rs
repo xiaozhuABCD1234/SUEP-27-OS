@@ -9,9 +9,19 @@ use sbi::{console_putchar, shutdown};
 global_asm!(include_str!("entry.asm"), include_str!("trap.S"));
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
 
+#[cfg(paged)]
+mod vm;
+#[cfg(paged)]
+const ENTRY: usize = 0x400000;
+#[cfg(paged)]
+const COUNT: usize = 4;
+#[cfg(not(paged))]
 const COUNT: usize = 3;
+#[cfg(not(paged))]
 const ENTRY: usize = 0x8021_0000;
+#[cfg(not(paged))]
 const STACK: usize = 8192;
+#[cfg(not(paged))]
 const TOP: usize = 0x8022_0000;
 const TIMER: usize = (1 << 63) | 5;
 unsafe extern "C" {
@@ -79,15 +89,33 @@ impl Kernel {
     }
     fn start(&mut self, dtb: usize) -> ! {
         self.ticks_per_ms = if dtb == 0 { 50_000 } else { 10_000 };
-        println!("[ch3] round robin 1 ms");
-        unsafe {
-            core::ptr::write_bytes(ENTRY as *mut u8, 0, TOP - ENTRY);
-            core::ptr::copy_nonoverlapping(APPS[0].1.as_ptr(), ENTRY as *mut u8, APPS[0].1.len());
-            asm!("fence.i");
+        #[cfg(not(paged))]
+        {
+            println!("[ch3] round robin 1 ms");
+            unsafe {
+                core::ptr::write_bytes(ENTRY as *mut u8, 0, TOP - ENTRY);
+                core::ptr::copy_nonoverlapping(
+                    APPS[0].1.as_ptr(),
+                    ENTRY as *mut u8,
+                    APPS[0].1.len(),
+                );
+                asm!("fence.i");
+            }
+            for (i, t) in self.tasks.iter_mut().enumerate() {
+                t.cx = Context::new(TOP - i * STACK, i);
+                t.ready = true;
+            }
         }
-        for (i, t) in self.tasks.iter_mut().enumerate() {
-            t.cx = Context::new(TOP - i * STACK, i);
-            t.ready = true;
+        #[cfg(paged)]
+        {
+            println!("[ch4] Sv39");
+            vm::init();
+            for (i, t) in self.tasks.iter_mut().enumerate() {
+                vm::load(i, APPS[0].1);
+                t.cx = Context::new(vm::TOP, i);
+                t.ready = true;
+            }
+            vm::activate(0);
         }
         unsafe {
             asm!("csrsi scounteren, 2","csrw stvec, {}", "csrs sie, {}",in(reg)__alltraps as *const (),in(reg)32usize);
@@ -103,21 +131,38 @@ impl Kernel {
                 if timer && next != old {
                     self.tasks[old].preemptions += 1;
                 }
+                #[cfg(paged)]
+                if next != old {
+                    vm::activate(next);
+                }
                 self.current = next;
                 return;
             }
         }
-        let [a, b, c] = self.tasks.map(|t| t.preemptions);
-        println!("[ch3] preemptions {} {} {} yields {}", a, b, c, self.yields);
-        assert!(a > 0 && b > 0 && c > 0 && self.yields == 3);
+        #[cfg(not(paged))]
+        {
+            let [a, b, c] = self.tasks.map(|t| t.preemptions);
+            println!("[ch3] preemptions {} {} {} yields {}", a, b, c, self.yields);
+            assert!(a > 0 && b > 0 && c > 0 && self.yields == 3);
+        }
+        #[cfg(paged)]
+        println!("[ch4] all tasks retired");
         shutdown(false)
     }
     fn write(&self, fd: usize, ptr: usize, len: usize) -> isize {
-        let sp = TOP - self.current * STACK;
-        let valid = |lo, hi| ptr >= lo && ptr.checked_add(len).is_some_and(|end| end <= hi);
-        if fd != 1 || !(valid(ENTRY, ENTRY + 16384) || valid(sp - STACK, sp)) {
-            return -1;
+        #[cfg(not(paged))]
+        {
+            let sp = TOP - self.current * STACK;
+            let valid = |lo, hi| ptr >= lo && ptr.checked_add(len).is_some_and(|end| end <= hi);
+            if fd != 1 || !(valid(ENTRY, ENTRY + 16384) || valid(sp - STACK, sp)) {
+                return -1;
+            }
         }
+        #[cfg(paged)]
+        let ptr = match vm::translate(self.current, ptr, len, false) {
+            Some(pa) if fd == 1 => pa,
+            _ => return -1,
+        };
         for &b in unsafe { core::slice::from_raw_parts(ptr as *const u8, len) } {
             console_putchar(b as usize);
         }
@@ -173,6 +218,12 @@ extern "C" fn trap_handler(cx: &mut Context) -> *const Context {
             k.switch(true);
         }
         8 => k.syscall(),
+        #[cfg(paged)]
+        12 | 13 | 15 => {
+            println!("fault task={} cause={} va={:#x}", k.current, cause, bad);
+            k.tasks[k.current].ready = false;
+            k.switch(false);
+        }
         _ => panic!("trap {} pc={:#x} addr={:#x}", cause, cx.pc, bad),
     }
     &k.tasks[k.current].cx

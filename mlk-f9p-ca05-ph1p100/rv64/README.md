@@ -62,3 +62,7 @@ bash ../scripts/load-sram.sh build-rvos
 - 本次 TD 2026.2 SP1 布线后使用 4,805 个 Slice（6.70%）、72 个 RAM 块、16 个 DSP。50 MHz 约束下建立裕量 +8.252 ns，保持裕量 +0.020 ns。复核文件在 ../build-rv64 下，包括 route.qor、timing.rpt、synth.log、sim.log、reset.log 和 uart.log。TD 会报告生成代码的长行、部分未使用端口、RAM 推断和寄存器初值等普通警告。
 - [VexiiRiscv.v](rtl/cpu/VexiiRiscv.v) 由 [VexiiRiscv 7ccd0f3](https://github.com/SpinalHDL/VexiiRiscv/tree/7ccd0f3c0fc976315b403cae1dd16c0e3e444677) 生成，使用其固定的 SpinalHDL 和 rvls 子模块。[VexiiRiscv](rtl/cpu/LICENSE) 和 [SpinalHDL 库](rtl/cpu/LICENSE.SpinalHDL) 的 MIT 许可随附。常规构建直接读取 Verilog，无需 Scala。
 - 如需重新生成软核，在上述版本的独立检出目录运行 git submodule update --init ext/SpinalHDL ext/rvls，使用 JDK 21 和 sbt 1.10.0 执行 [生成参数](rtl/cpu/generate.sbtcmd) 中的一整行 sbt 命令。本次在临时检出中移除了顶层 project/plugins.sbt 的两行 addSbtPlugin，绕开仅用于打包和重复执行的旧插件依赖。改变总线宽度、缓存或地址区间时，需同步修改 SoC 和镜像脚本。
+
+## 第四章起的片上 RAM 和分页
+
+[第四章](../../rcore/labs/README.md)用 CHAPTER=4。此配置把内核 RAM 扩为 384 KiB，末端为 0x80260000（不含）。构建把 [PMA 补丁](rtl/cpu/384k.patch)应用到构建目录内的软核副本。补丁来自同一版本的生成器，只需把 [sbt 命令](rtl/cpu/generate.sbtcmd) 中 80200000 区域的 size=20000 改为 size=60000。新 Verilog 的 SHA-256 为 08a1aa758923efe44efd66ed4b00a40f7ff88b107245f55f2d1c9d6b6c3c1035。第一至三章继续使用 128 KiB 地址窗口。

@@ -9,6 +9,10 @@ _start:
     # Delegate illegal instruction, store access fault and U-mode ECALL.
     # S-mode ECALL (cause 9) must still reach the M-mode SBI handler.
     li t0, (1 << 2) | (1 << 7) | (1 << 8)
+#if CHAPTER >= 4
+    li t1, (1 << 12) | (1 << 13) | (1 << 15)
+    or t0, t0, t1              # instruction/load/store page faults
+#endif
     csrw medeleg, t0
 #else
     csrw medeleg, zero

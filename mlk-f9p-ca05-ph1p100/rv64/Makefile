@@ -7,7 +7,7 @@ RCORE = ../../rcore
 else ifeq ($(CHAPTER),2)
 OUT = ../build-rv64-ch2
 RCORE = ../../rcore/ch2
-else ifneq ($(filter $(CHAPTER),3),)
+else ifneq ($(filter $(CHAPTER),3 4),)
 OUT = ../build-rv64-ch$(CHAPTER)
 RCORE = ../../rcore/labs
 CHECK_ARGS = --chapter $(CHAPTER)
@@ -16,7 +16,9 @@ $(error Unsupported CHAPTER=$(CHAPTER))
 endif
 TARGET = riscv64imac-unknown-none-elf
 KERNEL = $(RCORE)/os/target/$(TARGET)/release/os
-CPU = rtl/cpu/VexiiRiscv.v
+CPU = $(OUT)/VexiiRiscv.v
+TOP = $(OUT)/soc_top.v
+RAM_KIB = $(if $(filter 1 2 3,$(CHAPTER)),128,384)
 VROOT ?= $(HOME)/.local/opt/rv64-tools/usr
 ifneq ($(wildcard $(VROOT)/bin/verilator_bin),)
 VERILATOR ?= env VERILATOR_ROOT="$(VROOT)/share/verilator" $(VROOT)/bin/verilator_bin
@@ -27,14 +29,22 @@ endif
 .PHONY: image sim sim-full bit load reload check-uart clean
 image: $(OUT)/sbi.elf
 	$(MAKE) -C $(RCORE) kernel TARGET=$(TARGET)
-	python3 scripts/image.py $(CROSS) $(KERNEL) $(OUT)
+	python3 scripts/image.py $(CROSS) $(KERNEL) $(OUT) $(RAM_KIB)
 
 $(OUT):
 	mkdir -p $@
 $(OUT)/sbi.elf: firmware/sbi.S firmware/sbi.ld Makefile | $(OUT)
 	$(CROSS)gcc -DCHAPTER=$(CHAPTER) -march=rv64imac_zicsr -mabi=lp64 -nostdlib -mno-relax -T firmware/sbi.ld $< -o $@
 	$(CROSS)objdump -d $@ > $(OUT)/sbi.asm
-$(OUT)/sim.vvp: $(CPU) rtl/soc_top.v sim/tb.v | $(OUT)
+$(CPU): rtl/cpu/VexiiRiscv.v rtl/cpu/384k.patch Makefile | $(OUT)
+ifeq ($(RAM_KIB),384)
+	patch --silent -o - $< rtl/cpu/384k.patch > $@
+else
+	cp $< $@
+endif
+$(TOP): rtl/soc_top.v Makefile | $(OUT)
+	sed 's/parameter RAM_KIB = 128/parameter RAM_KIB = $(RAM_KIB)/' $< > $@
+$(OUT)/sim.vvp: $(CPU) $(TOP) sim/tb.v | $(OUT)
 	iverilog -g2012 -s tb -o $@ $^
 ifeq ($(CHAPTER),1)
 sim: image $(OUT)/sim.vvp
@@ -46,16 +56,15 @@ else
 sim: sim-full
 endif
 
-sim-full: image
+sim-full: image $(CPU) $(TOP)
 	$(VERILATOR) --binary --timing --top-module tb -GUART_DIV=434 -GBOOTS=2 -GCHAPTER=$(CHAPTER) -j 6 \
-		-Wno-fatal --Mdir $(OUT)/obj_dir $(CPU) rtl/soc_top.v sim/tb.v > $(OUT)/verilator.log 2>&1
+		-Wno-fatal --Mdir $(OUT)/obj_dir $(CPU) $(TOP) sim/tb.v > $(OUT)/verilator.log 2>&1
 	cd $(OUT) && obj_dir/Vtb > reset.log || { cat reset.log; exit 1; }
 	cat $(OUT)/reset.log
 	test "$$(grep -c 'PASS: M -> S -> SBI shutdown' $(OUT)/reset.log)" = 2
 	python3 $(RCORE)/check.py $(CHECK_ARGS) --fpga --boots 2 $(OUT)/reset.log
 
 bit: sim
-	cp $(CPU) rtl/soc_top.v $(OUT)/
 	sed 's/VexRiscv.v/VexiiRiscv.v/' ../scripts/soc.al.in > $(OUT)/soc.al
 	$(RM) $(OUT)/soc.bit $(OUT)/timing.rpt
 	cd $(OUT) && td -b ../scripts/build.tcl > synth.log 2>&1

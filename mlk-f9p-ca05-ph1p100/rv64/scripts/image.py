@@ -4,7 +4,7 @@ import struct
 import subprocess
 import sys
 
-prefix, kernel, out = sys.argv[1:]
+prefix, kernel, out, ram_kib = sys.argv[1:]
 out = pathlib.Path(out)
 
 
@@ -17,7 +17,7 @@ def pack(elf, name, base, size):
     if symbols["_start"] != base:
         sys.exit(f"{name}: expected _start at {base:#x}")
     if name == "kernel" and symbols["ekernel"] > base + size:
-        sys.exit("Kernel including stack and .bss exceeds 128 KiB")
+        sys.exit(f"Kernel including stack and .bss exceeds {ram_kib} KiB")
     binary = out / (name + ".bin")
     subprocess.run([prefix + "objcopy", "-O", "binary", elf, binary], check=True)
     data = binary.read_bytes()
@@ -29,4 +29,4 @@ def pack(elf, name, base, size):
 
 
 pack(out / "sbi.elf", "sbi", 0x80000000, 4096)
-pack(kernel, "kernel", 0x80200000, 128 * 1024)
+pack(kernel, "kernel", 0x80200000, int(ram_kib) * 1024)

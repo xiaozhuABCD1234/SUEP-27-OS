@@ -1,6 +1,6 @@
 `timescale 1ns/1ps
-// PH1P100: one RV64IMAC hart, 4 KiB firmware RAM and 128 KiB kernel RAM.
-module soc_top #(parameter UART_DIV = 434) (
+// PH1P100: one RV64IMAC hart, 4 KiB firmware RAM and 128 or 384 KiB RAM.
+module soc_top #(parameter UART_DIV = 434, parameter RAM_KIB = 128) (
     input wire I_sysclk, input wire I_rstn, output reg [3:0] O_led,
     output wire O_uart_tx, input wire I_uart_rx
 );
@@ -58,9 +58,11 @@ module soc_top #(parameter UART_DIV = 434) (
     wire take_i = idle && !take_d && ic && istb;
     wire [31:0] addr = {take_d ? da : ia, 3'b000};
     wire boot = addr[31:12] == 20'h80000;
-    wire kernel = addr[31:17] == 15'h4010;
+    localparam WORDS = RAM_KIB * 128;
+    localparam ADDR_BITS = $clog2(WORDS);
+    wire kernel = addr >= 32'h80200000 && addr < 32'h80200000 + RAM_KIB*1024;
     reg [63:0] boot_ram [0:511];
-    reg [63:0] kernel_ram [0:16383];
+    reg [63:0] kernel_ram [0:WORDS-1];
     reg [63:0] boot_q, kernel_q;
     reg boot_sel;
     initial begin
@@ -72,9 +74,9 @@ module soc_top #(parameter UART_DIV = 434) (
         dack <= take_d;
         boot_sel <= boot;
         if (take_d && dwe && boot) boot_ram[addr[11:3]] <= dw;
-        if (take_d && dwe && kernel) kernel_ram[addr[16:3]] <= dw;
+        if (take_d && dwe && kernel) kernel_ram[addr[ADDR_BITS+2:3]] <= dw;
         boot_q <= boot_ram[addr[11:3]];
-        kernel_q <= kernel_ram[addr[16:3]];
+        kernel_q <= kernel_ram[addr[ADDR_BITS+2:3]];
     end
     assign memq = boot_sel ? boot_q : kernel_q;
 

@@ -1,7 +1,7 @@
 OUTPUT_ARCH(riscv)
 ENTRY(_start)
 
-BASE_ADDRESS = 0x80210000;
+BASE_ADDRESS = DEFINED(PAGED) ? 0x400000 : 0x80210000;
 
 SECTIONS
 {
@@ -14,6 +14,8 @@ SECTIONS
         *(.rodata .rodata.*)
         *(.srodata .srodata.*)
     }
+    ASSERT(. <= BASE_ADDRESS + 12K, "text and rodata exceed 12 KiB")
+    . = BASE_ADDRESS + 12K;
     .data : {
         *(.data .data.*)
         *(.sdata .sdata.*)
