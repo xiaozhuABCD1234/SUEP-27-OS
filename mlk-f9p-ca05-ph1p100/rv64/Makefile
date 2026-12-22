@@ -1,13 +1,16 @@
 CROSS ?= riscv64-unknown-elf-
 export PATH := $(HOME)/.local/opt/rv32-tools/usr/bin:$(PATH)
 CHAPTER ?= 1
+ifeq ($(CHAPTER),shell)
+override CHAPTER := 7
+endif
 ifeq ($(CHAPTER),1)
 OUT = ../build-rv64
 RCORE = ../../rcore
 else ifeq ($(CHAPTER),2)
 OUT = ../build-rv64-ch2
 RCORE = ../../rcore/ch2
-else ifneq ($(filter $(CHAPTER),3 4 5 6),)
+else ifneq ($(filter $(CHAPTER),3 4 5 6 7),)
 OUT = ../build-rv64-ch$(CHAPTER)
 RCORE = ../../rcore/labs
 CHECK_ARGS = --chapter $(CHAPTER)
@@ -28,8 +31,11 @@ endif
 
 .PHONY: image sim sim-full bit load reload check-uart clean
 image: $(OUT)/sbi.elf
-	$(MAKE) -C $(RCORE) kernel TARGET=$(TARGET)
+	$(MAKE) -C $(RCORE) kernel CHAPTER=$(CHAPTER) TARGET=$(TARGET)
 	python3 scripts/image.py $(CROSS) $(KERNEL) $(OUT) $(RAM_KIB)
+ifeq ($(CHAPTER),7)
+	python3 $(RCORE)/dialogue.py hex > $(OUT)/commands.hex
+endif
 
 $(OUT):
 	mkdir -p $@
@@ -79,3 +85,9 @@ check-uart:
 	python3 scripts/check-uart.py --chapter $(CHAPTER)
 clean:
 	$(RM) -r $(OUT)
+
+.PHONY: prompt console
+prompt:
+	python3 scripts/check-uart.py --chapter 7 --load --prompt
+console:
+	python3 scripts/check-uart.py --console

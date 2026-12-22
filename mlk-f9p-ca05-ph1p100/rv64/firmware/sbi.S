@@ -64,6 +64,10 @@ trap:
     li t0, 0x54494d45           # SBI TIME
     beq a7, t0, set_timer
 #endif
+#if CHAPTER >= 7
+    li t0, 2
+    beq a7, t0, getchar
+#endif
     li t0, 1                    # legacy console_putchar
     beq a7, t0, putchar
     li t0, 0x53525354           # SRST, system_reset(Shutdown, NoReason)
@@ -94,6 +98,16 @@ set_timer:
     li a1, 0
     j ok
 #endif
+#if CHAPTER >= 7
+getchar:
+    li t0, UART
+    lw t1, 4(t0)
+    andi t1, t1, 2              # RX valid, no side effects
+    li a0, -1
+    beqz t1, advance
+    lbu a0, 0(t0)               # consume one byte
+    j advance
+#endif
 putchar:
     li t0, UART
 1:  lw t1, 4(t0)
@@ -102,6 +116,7 @@ putchar:
     sw a0, 0(t0)
 ok:
     li a0, 0
+advance:
     csrr t0, mepc
     addi t0, t0, 4             # ECALL always occupies four bytes
     csrw mepc, t0

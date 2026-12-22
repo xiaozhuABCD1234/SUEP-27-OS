@@ -3,7 +3,38 @@ module tb #(parameter UART_DIV = 8, parameter BOOTS = 1, parameter CHAPTER = 1);
     reg clk = 0, rst_n = 0;
     wire [3:0] led;
     wire tx;
-    soc_top #(.UART_DIV(UART_DIV)) dut(clk, rst_n, led, tx, 1'b1);
+    reg rx = 1;
+    event prompt;
+    reg [7:0] previous;
+    reg [7:0] commands [0:255];
+    integer pos;
+    task automatic send_byte(input [7:0] data);
+        integer bit_no;
+        begin
+            rx = 0;
+            repeat (UART_DIV) @(negedge clk);
+            for (bit_no = 0; bit_no < 8; bit_no = bit_no + 1) begin
+                rx = data[bit_no];
+                repeat (UART_DIV) @(negedge clk);
+            end
+            rx = 1;
+            repeat (UART_DIV) @(negedge clk);
+        end
+    endtask
+    initial if (CHAPTER == 7) begin
+        $readmemh("commands.hex", commands);
+        repeat (BOOTS) begin
+            pos = 0;
+            while (commands[pos] != 0) begin
+                @prompt;
+                do begin
+                    send_byte(commands[pos]);
+                    pos = pos + 1;
+                end while (commands[pos-1] != 13);
+            end
+        end
+    end
+    soc_top #(.UART_DIV(UART_DIV)) dut(clk, rst_n, led, tx, rx);
     always #10 clk = ~clk;
     reg saw_s = 0, saw_u = 0;
     always @(posedge clk) begin
@@ -27,6 +58,8 @@ module tb #(parameter UART_DIV = 8, parameter BOOTS = 1, parameter CHAPTER = 1);
         if (tx !== 1 || ^ch === 1'bx) $fatal(1, "Invalid UART frame");
         $write("%c", ch);
         $fflush();
+        if (previous == "$" && ch == " ") -> prompt;
+        previous = ch;
     end
     initial begin
         repeat (BOOTS) begin

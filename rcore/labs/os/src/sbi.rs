@@ -2,6 +2,11 @@
 
 /// use sbi call to putchar in console (qemu uart handler)
 pub fn console_putchar(c: usize) {
+    #[cfg(shell)]
+    if c == 10 {
+        #[allow(deprecated)]
+        sbi_rt::legacy::console_putchar(13);
+    }
     #[allow(deprecated)]
     sbi_rt::legacy::console_putchar(c);
 }

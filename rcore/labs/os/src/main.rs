@@ -152,7 +152,10 @@ impl Kernel {
                 println!("[ch5] processes");
                 #[cfg(filesystem)]
                 {
+                    #[cfg(not(shell))]
                     println!("[ch6] easy-fs RAM disk");
+                    #[cfg(shell)]
+                    println!("[shell] rCore RV64");
                     self.fs.init();
                 }
                 self.init_process();
@@ -229,6 +232,8 @@ impl Kernel {
             56 => self.open(a, b, c),
             #[cfg(filesystem)]
             57 => self.fs.close(&mut self.tasks[id], a),
+            #[cfg(filesystem)]
+            63 if cfg!(shell) && a == 0 => self.stdin(b, c),
             #[cfg(filesystem)]
             63 => self.file_io(a, b, c, false),
             #[cfg(filesystem)]

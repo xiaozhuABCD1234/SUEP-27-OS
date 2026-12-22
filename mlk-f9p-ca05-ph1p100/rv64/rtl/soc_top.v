@@ -81,10 +81,50 @@ module soc_top #(parameter UART_DIV = 434, parameter RAM_KIB = 128) (
     assign memq = boot_sel ? boot_q : kernel_q;
 
     // Uncached port: the upper 32-bit lane at UART+4 holds TX ready.
-    // Chapter 1 only needs TX. The board's RX pin is reserved for later use.
     wire take_io = !reset && !ioack && ioc && iostb;
     wire [31:0] io_addr = {ioa, 3'b000};
     wire write_lo = take_io && iowe && iosel[0];
+    // Two-stage synchronizer and mid-bit sampling, including start/stop validation.
+    reg [1:0] rx_sync;
+    reg [3:0] phase;
+    reg [15:0] delay_count;
+    reg [7:0] shift;
+    reg [7:0] fifo [0:63];
+    reg [6:0] head, tail;
+    wire rx_ready = head != tail;
+    wire full = (head ^ tail) == 7'd64;
+    wire pop = take_io && !iowe && iosel[0] && io_addr == 32'h10000000 && rx_ready;
+    always @(posedge clk) begin
+        rx_sync <= {rx_sync[0], I_uart_rx};
+        if (reset) begin
+            phase <= 0;
+            head <= 0;
+            tail <= 0;
+        end else begin
+            if (pop) tail <= tail + 1'b1;
+            if (phase == 0) begin
+                if (!rx_sync[1]) begin
+                    phase <= 1;
+                    delay_count <= UART_DIV / 2 - 1;
+                end
+            end else if (delay_count != 0) delay_count <= delay_count - 1'b1;
+            else begin
+                delay_count <= UART_DIV - 1;
+                phase <= phase + 1'b1;
+                if (phase == 1) begin
+                    if (rx_sync[1]) phase <= 0;
+                end else if (phase <= 9) shift <= {rx_sync[1], shift[7:1]};
+                else begin
+                    phase <= 0;
+                    if (rx_sync[1] && (!full || pop)) begin
+                        fifo[head[5:0]] <= shift;
+                        head <= head + 1'b1;
+                    end
+                end
+            end
+        end
+    end
+
     reg [9:0] tx;
     reg [3:0] remaining;
     reg [15:0] baud_count;
@@ -92,7 +132,7 @@ module soc_top #(parameter UART_DIV = 434, parameter RAM_KIB = 128) (
     always @(posedge clk) begin
         ioack <= take_io;
         case (io_addr)
-            32'h10000000: ioq <= {31'b0, remaining == 0, 32'b0};
+            32'h10000000: ioq <= {30'b0, rx_ready, remaining == 0, 24'b0, fifo[tail[5:0]]};
             32'h10012000: ioq <= {60'b0, O_led};
             default: ioq <= 0;
         endcase

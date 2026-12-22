@@ -51,3 +51,32 @@ load 会先跑 Verilator 两次启动，再综合、检查建立和保持裕量�
 [文件描述符](os/src/fs.rs)每进程有 6 个普通文件槽。open、close、read、write 使用系统调用号 56、57、63、64。通过 open(".") 读取根目录。每次 open 有独立偏移，fork 后共享原打开文件的偏移，退出时释放引用。预装程序只读，exec 通过目录和 inode 装入对应用户页。
 
 [用户态验收](user/src/bin/fstest.rs)写入 1301 字节，重新打开分两次读取并逐字节比较，检查 EOF、权限、非法缓冲区和重复关闭。子进程从继承的描述符读取，随后从磁盘 exec 并返回 42。父进程核对共享偏移、截断后重写的结果和目录内容。
+
+## 用户态 Shell
+
+[Shell](user/src/bin/shell.rs) 是 PID 1，在 U 态运行。键盘输入走 UART RX、SBI getchar 和 read(0)。命令行支持 128 字节 ASCII、退格、Delete、Ctrl+C 清行和 CR/LF。无输入时主动让权。外部程序先 fork，子进程经 exec 从 RAM 盘加载，父进程用 waitpid 回收并显示退出码。
+
+在仓库根目录选用以下命令。
+
+~~~bash
+make -C rcore/labs console                              # 直接进入 QEMU 交互
+make -C rcore/labs CHAPTER=shell qemu                  # 自动对话测试
+make -C mlk-f9p-ca05-ph1p100/rv64 CHAPTER=shell load   # 仿真、综合、下载、对话测试、关机
+make -C mlk-f9p-ca05-ph1p100/rv64 prompt               # 将已构建的 Shell 位流重新载入 SRAM
+make -C mlk-f9p-ca05-ph1p100/rv64 console              # 连接已运行的板卡，不重新下载
+~~~
+
+串口为 115200 8N1，连接后按回车显示提示符。Ctrl+] 只断开主机终端。exit 使 PID 1 退出并关机，按 KEY1 即可重新启动当前 SRAM 配置。断电后需重新下载。QEMU 使用 exit 退出。
+
+| 命令 | 效果 |
+| --- | --- |
+| help、ls | 查看命令、列出根目录 |
+| write note hello RV64 | 新建或覆盖文件 note |
+| cat note | 显示 hello RV64 |
+| echo hello | 输出一行文字 |
+| hello、child | 启动独立用户程序，分别返回 0 和 42 |
+| exit | 退出 Shell，通知 SBI 关机 |
+
+[对话测试](dialogue.py)在 QEMU、RTL 和板上发送相同的命令。RTL 按 8N1 将每一位送入 RX 引脚，在 TX 端解码回显。除上述常用操作外，还测试输入错误后退格修正和未知命令返回 127。Shell 对应构建目录 build-rv64-ch7，uart.log 保存完整对话，prompt.log 记录再次启动到提示符的结果。
+
+当前为教学用单核系统，根目录下预装的程序只读，外部程序不接收参数。用户文件在本次开机期间有效。每个镜像单独构建，切换章节时会重编译共享的 Rust 目标文件，请按顺序执行各章构建。

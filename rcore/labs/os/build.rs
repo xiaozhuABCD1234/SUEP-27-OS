@@ -6,17 +6,19 @@ fn main() -> std::io::Result<()> {
     for v in ["CROSS", "APPS", "CHAPTER"] {
         println!("cargo:rerun-if-env-changed={v}");
     }
-    println!("cargo:rustc-check-cfg=cfg(paged)");
-    println!("cargo:rustc-check-cfg=cfg(processes)");
-    println!("cargo:rustc-check-cfg=cfg(filesystem)");
-    if env::var("CHAPTER").unwrap().parse::<u8>().unwrap() >= 6 {
-        println!("cargo:rustc-cfg=filesystem");
+    let chapter = env::var("CHAPTER").unwrap().parse::<u8>().unwrap();
+    for (minimum, feature) in [
+        (4, "paged"),
+        (5, "processes"),
+        (6, "filesystem"),
+        (7, "shell"),
+    ] {
+        println!("cargo:rustc-check-cfg=cfg({feature})");
+        if chapter >= minimum {
+            println!("cargo:rustc-cfg={feature}");
+        }
     }
-    if env::var("CHAPTER").unwrap().parse::<u8>().unwrap() >= 5 {
-        println!("cargo:rustc-cfg=processes");
-    }
-    if env::var("CHAPTER").unwrap() != "3" {
-        println!("cargo:rustc-cfg=paged");
+    if chapter >= 4 {
         println!("cargo:rustc-link-arg=--defsym=PAGED=1");
     }
     let prefix = env::var("CROSS").unwrap();

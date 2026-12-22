@@ -16,14 +16,16 @@ kernel:
 	$(CROSS)size $(ELF)
 LOGFILE ?= build/$(TARGET).log
 CHECK ?= check.py
-.PHONY: run-qemu
+.PHONY: run-qemu run-console
 qemu: kernel
 	$(MAKE) run-qemu
 run-qemu:
 	mkdir -p build
-	timeout 15 $(QEMU_CMD) -machine virt -nographic -monitor none -bios default -kernel $(ELF) > $(LOGFILE)
+	timeout 15 $(RUNNER) $(QEMU_CMD) -machine virt -nographic -monitor none -bios default -kernel $(ELF) > $(LOGFILE)
 	cat $(LOGFILE)
 	python3 $(CHECK) $(LOGFILE)
+run-console:
+	$(QEMU_CMD) -machine virt -nographic -monitor none -bios default -kernel $(ELF)
 qemu-gc:
 	$(MAKE) qemu TARGET=riscv64gc-unknown-none-elf
 clean:

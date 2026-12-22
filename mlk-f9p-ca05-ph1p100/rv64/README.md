@@ -1,6 +1,13 @@
 # PH1P100 · RV64IMAC + rCore
 
-[第三章的定时器与抢占验证](../../rcore/labs/README.md)使用 CHAPTER=3。
+[第三至六章与用户态 Shell](../../rcore/labs/README.md) 分别使用 CHAPTER=3、4、5、6、shell。第三章起有 1 ms 时间片。第四章起使用 384 KiB 片上 RAM 和 Sv39。
+
+## 使用板上 Shell
+
+在此目录运行 `make CHAPTER=shell load` 生成并验收位流。自动测试最后执行 exit 关机。运行 `make prompt` 复用位流，重新下载并停在提示符。已配置的板子可直接运行 `make console` 连接，按回车显示提示符，Ctrl+] 断开。按 KEY1 会清空 RAM 盘并重新进入 Shell。整套操作只写易失 SRAM。
+
+RX 使用 P16 引脚、两级同步、位中心采样和 64 字节 FIFO。读取 0x10000004 的位 1 可查询 RX 是否有数据，读取 0x10000000 的低字节出队。状态位 0 仍表示 TX 就绪。固件实现非阻塞 legacy getchar，空队列返回 -1。
+
 ## 第二章 · U 态、系统调用与批处理
 
 在本目录执行 `make CHAPTER=2 sim` 运行两轮 Verilator 仿真，执行 `make CHAPTER=2 load` 构建并下载到 SRAM。已有位流时用 `make CHAPTER=2 reload`。第二章使用独立的 ../build-rv64-ch2 目录，复用第一章的 CPU 和 128 KiB RAM。详见[第二章实验与串口日志说明](../../rcore/ch2/README.md)。

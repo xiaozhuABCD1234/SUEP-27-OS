@@ -129,3 +129,23 @@ impl Kernel {
         }
     }
 }
+
+impl Kernel {
+    // Nonblocking console input. A negative SBI result means the RX FIFO is empty.
+    pub fn stdin(&self, ptr: usize, len: usize) -> isize {
+        if len == 0 {
+            return 0;
+        }
+        let Some(pa) = vm::translate(self.current, ptr, 1, true) else {
+            return -1;
+        };
+        let byte = crate::sbi::console_getchar();
+        if byte > 255 {
+            return 0;
+        }
+        unsafe {
+            (pa as *mut u8).write(byte as u8);
+        }
+        1
+    }
+}
