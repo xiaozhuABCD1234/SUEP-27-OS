@@ -6,6 +6,8 @@ ifeq ($(CHAPTER),3)
 export APPS = schedule
 else ifeq ($(CHAPTER),4)
 export APPS = isolation
+else ifeq ($(CHAPTER),5)
+export APPS = init child
 else
 $(error Unsupported CHAPTER=$(CHAPTER))
 endif

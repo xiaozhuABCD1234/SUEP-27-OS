@@ -7,6 +7,10 @@ fn main() -> std::io::Result<()> {
         println!("cargo:rerun-if-env-changed={v}");
     }
     println!("cargo:rustc-check-cfg=cfg(paged)");
+    println!("cargo:rustc-check-cfg=cfg(processes)");
+    if env::var("CHAPTER").unwrap().parse::<u8>().unwrap() >= 5 {
+        println!("cargo:rustc-cfg=processes");
+    }
     if env::var("CHAPTER").unwrap() != "3" {
         println!("cargo:rustc-cfg=paged");
         println!("cargo:rustc-link-arg=--defsym=PAGED=1");

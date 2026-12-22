@@ -12,7 +12,7 @@ import tty
 board = Path(__file__).resolve().parents[2]
 parser = argparse.ArgumentParser()
 parser.add_argument("--load", action="store_true", help="load the selected chapter into SRAM over JTAG")
-parser.add_argument("--chapter", choices=(1, 2, 3, 4), type=int, default=1)
+parser.add_argument("--chapter", choices=(1, 2, 3, 4, 5), type=int, default=1)
 args = parser.parse_args()
 out = board / ("build-rv64" if args.chapter == 1 else f"build-rv64-ch{args.chapter}")
 checker = board.parent / "rcore" / {1: "check.py", 2: "ch2/check.py"}.get(args.chapter, "labs/check.py")

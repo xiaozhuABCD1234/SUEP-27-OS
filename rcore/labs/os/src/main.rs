@@ -9,6 +9,8 @@ use sbi::{console_putchar, shutdown};
 global_asm!(include_str!("entry.asm"), include_str!("trap.S"));
 include!(concat!(env!("OUT_DIR"), "/apps.rs"));
 
+#[cfg(processes)]
+mod process;
 #[cfg(paged)]
 mod vm;
 #[cfg(paged)]
@@ -53,24 +55,47 @@ impl Context {
         cx
     }
 }
+#[repr(u8)]
+#[derive(Copy, Clone, PartialEq)]
+enum State {
+    Free,
+    Ready,
+    #[cfg(processes)]
+    Zombie(i32),
+}
 #[derive(Copy, Clone)]
 struct Task {
     cx: Context,
-    ready: bool,
+    state: State,
+    #[cfg(processes)]
+    pid: usize,
+    #[cfg(processes)]
+    parent: usize,
     preemptions: usize,
 }
+impl Task {
+    const EMPTY: Self = Self {
+        cx: Context::EMPTY,
+        state: State::Free,
+        preemptions: 0,
+        #[cfg(processes)]
+        pid: 0,
+        #[cfg(processes)]
+        parent: 0,
+    };
+}
 struct Kernel {
+    #[cfg(processes)]
+    last_pid: usize,
     tasks: [Task; COUNT],
     current: usize,
     ticks_per_ms: usize,
     yields: usize,
 }
 static mut KERNEL: Kernel = Kernel {
-    tasks: [Task {
-        cx: Context::EMPTY,
-        ready: false,
-        preemptions: 0,
-    }; COUNT],
+    tasks: [Task::EMPTY; COUNT],
+    #[cfg(processes)]
+    last_pid: 0,
     current: 0,
     ticks_per_ms: 0,
     yields: 0,
@@ -103,17 +128,25 @@ impl Kernel {
             }
             for (i, t) in self.tasks.iter_mut().enumerate() {
                 t.cx = Context::new(TOP - i * STACK, i);
-                t.ready = true;
+                t.state = State::Ready;
             }
         }
         #[cfg(paged)]
         {
-            println!("[ch4] Sv39");
             vm::init();
-            for (i, t) in self.tasks.iter_mut().enumerate() {
-                vm::load(i, APPS[0].1);
-                t.cx = Context::new(vm::TOP, i);
-                t.ready = true;
+            #[cfg(processes)]
+            {
+                println!("[ch5] processes");
+                self.init_process();
+            }
+            #[cfg(not(processes))]
+            {
+                println!("[ch4] Sv39");
+                for (i, t) in self.tasks.iter_mut().enumerate() {
+                    vm::load(i, APPS[0].1);
+                    t.cx = Context::new(vm::TOP, i);
+                    t.state = State::Ready;
+                }
             }
             vm::activate(0);
         }
@@ -127,7 +160,7 @@ impl Kernel {
         let old = self.current;
         for step in 1..=COUNT {
             let next = (old + step) % COUNT;
-            if self.tasks[next].ready {
+            if self.tasks[next].state == State::Ready {
                 if timer && next != old {
                     self.tasks[old].preemptions += 1;
                 }
@@ -145,7 +178,7 @@ impl Kernel {
             println!("[ch3] preemptions {} {} {} yields {}", a, b, c, self.yields);
             assert!(a > 0 && b > 0 && c > 0 && self.yields == 3);
         }
-        #[cfg(paged)]
+        #[cfg(all(paged, not(processes)))]
         println!("[ch4] all tasks retired");
         shutdown(false)
     }
@@ -176,9 +209,14 @@ impl Kernel {
         let ret = match cx.x[17] {
             64 => self.write(a, b, c),
             93 => {
-                assert_eq!(a, 0);
-                self.tasks[id].ready = false;
-                self.switch(false);
+                #[cfg(processes)]
+                self.exit(a as i32);
+                #[cfg(not(processes))]
+                {
+                    assert_eq!(a, 0);
+                    self.tasks[id].state = State::Free;
+                    self.switch(false);
+                }
                 return;
             }
             124 => {
@@ -186,6 +224,14 @@ impl Kernel {
                 self.switch(false);
                 0
             }
+            #[cfg(processes)]
+            172 => self.tasks[id].pid as isize,
+            #[cfg(processes)]
+            220 => self.fork(),
+            #[cfg(processes)]
+            221 => self.exec(a, b),
+            #[cfg(processes)]
+            260 => self.waitpid(a as isize, b),
             169 => (ticks() / self.ticks_per_ms) as isize,
             _ => -1,
         };
@@ -221,8 +267,13 @@ extern "C" fn trap_handler(cx: &mut Context) -> *const Context {
         #[cfg(paged)]
         12 | 13 | 15 => {
             println!("fault task={} cause={} va={:#x}", k.current, cause, bad);
-            k.tasks[k.current].ready = false;
-            k.switch(false);
+            #[cfg(processes)]
+            k.exit(-2);
+            #[cfg(not(processes))]
+            {
+                k.tasks[k.current].state = State::Free;
+                k.switch(false);
+            }
         }
         _ => panic!("trap {} pc={:#x} addr={:#x}", cause, cx.pc, bad),
     }

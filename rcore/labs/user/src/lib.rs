@@ -33,3 +33,22 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     println!("user panic");
     exit(-1)
 }
+
+pub fn getpid() -> isize {
+    syscall(172, [0; 3])
+}
+pub fn fork() -> isize {
+    syscall(220, [0; 3])
+}
+pub fn exec(name: &str) -> isize {
+    syscall(221, [name.as_ptr() as usize, name.len(), 0])
+}
+pub fn waitpid(pid: isize, status: &mut i32) -> isize {
+    loop {
+        let r = syscall(260, [pid as usize, status as *mut i32 as usize, 0]);
+        if r != -2 {
+            return r;
+        }
+        yield_now();
+    }
+}

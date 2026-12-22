@@ -33,3 +33,11 @@ load 会先跑 Verilator 两次启动，再综合、检查建立和保持裕量�
 | 0x405000–0x407000 | RW，用户栈 |
 
 [隔离测试](user/src/bin/isolation.rs)的四个实例把不同的值写入 0x403000，让权后验证各自的值。系统调用按页检查缓冲区，拒绝内核地址、跨保护页和溢出范围。随后 B 写代码，C 读内核，D 跳到栈。验收逐一核对实际 scause（15、13、12）与 stval，任务 A 必须正常退出。
+
+## 第五章 · 进程管理
+
+用 CHAPTER=5 运行。参考 [rCore-Tutorial-v3 ch5](https://github.com/rcore-os/rCore-Tutorial-v3/tree/a55bd5598a19cd5878af9bd8211540cff48dd4d1)。
+
+[进程表](os/src/process.rs)包含四个槽，PID 从 1 单调分配。fork 复制用户页和陷阱上下文，父进程得到子 PID，子进程得到 0。exec 按名字重新装载裸程序，入口、寄存器和用户栈重新初始化。exit 将退出码留在僵尸进程中，孤儿由 PID 1 接管。waitpid 支持指定 PID 和 -1，尚未退出时返回 -2，[用户库](user/src/lib.rs)让权再试。状态写回通过页表校验，失败时保留僵尸供重试。
+
+[init 测试](user/src/bin/init.rs)验证内存独立、exec 失败后原进程仍能运行、成功替换并收到 42、只读地址写回失败、重复回收、进程表耗尽、逆序回收、负退出码和孤儿接管。PID 1 成功退出后才关机。

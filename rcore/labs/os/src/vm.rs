@@ -114,3 +114,16 @@ pub fn translate(id: usize, va: usize, len: usize, write: bool) -> Option<usize>
     }
     Some(base + va % PAGE)
 }
+
+#[cfg(processes)]
+pub fn duplicate(src: usize, dst: usize) {
+    assert_ne!(src, dst);
+    unsafe {
+        ptr::copy_nonoverlapping(
+            frame(src) as *const u8,
+            frame(dst) as *mut u8,
+            USER_PAGES * PAGE,
+        );
+        asm!("fence.i");
+    }
+}
