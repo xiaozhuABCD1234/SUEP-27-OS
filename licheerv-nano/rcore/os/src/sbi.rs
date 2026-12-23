@@ -1,0 +1,32 @@
+//! SBI call wrappers
+
+/// use sbi call to putchar in console (qemu uart handler)
+pub fn console_putchar(c: usize) {
+    #[cfg(shell)]
+    if c == 10 {
+        #[allow(deprecated)]
+        sbi_rt::legacy::console_putchar(13);
+    }
+    #[allow(deprecated)]
+    sbi_rt::legacy::console_putchar(c);
+}
+
+/// use sbi call to getchar from console (qemu uart handler)
+#[allow(unused)]
+pub fn console_getchar() -> usize {
+    #[allow(deprecated)]
+    sbi_rt::legacy::console_getchar()
+}
+
+/// use sbi call to shutdown the kernel
+pub fn shutdown(failure: bool) -> ! {
+    use sbi_rt::{NoReason, Shutdown, SystemFailure, system_reset};
+    if !failure {
+        system_reset(Shutdown, NoReason);
+    } else {
+        system_reset(Shutdown, SystemFailure);
+    }
+    loop {
+        unsafe { core::arch::asm!("wfi") }
+    }
+}

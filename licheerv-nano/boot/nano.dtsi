@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-2.0 OR MIT
+#include "../common/layout.h"
+
+/ {
+    // U-Boot derives its relocation ceiling from this node before bootm.
+    memory@80000000 {
+        reg = <DRAM_BASE (RVOS_BASE - DRAM_BASE)>;
+    };
+    reserved-memory {
+        #address-cells = <1>;
+        #size-cells = <1>;
+        ranges;
+        rvos@8fe00000 {
+            reg = <RVOS_BASE (DRAM_END - RVOS_BASE)>;
+            no-map;
+        };
+    };
+};
+
+&clint {
+    compatible = "sophgo,sg2002-clint", "sophgo,cv1800b-clint", "thead,c900-clint";
+};
